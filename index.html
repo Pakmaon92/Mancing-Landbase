@@ -2,6 +2,7 @@
 <html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Mancing"><meta name="theme-color" content="#04182b">
 <title>Malaysia Fishing Intelligence</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--bg:#04182b;--p:#0a2742;--l:#1c466b;--t:#e4f4ff;--m:#8fb3cc;--q:#2de2c5;--hi:#4da3ff;--lo:#ff9f43;--pu:#b388ff;--bad:#ff6b6b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 system-ui,sans-serif}
@@ -28,8 +29,10 @@ button,select{min-height:44px;touch-action:manipulation}input,select{font-size:1
 <div class="row"><input id="nm" placeholder="Nama"><input id="la" placeholder="Latitude" inputmode="decimal"><input id="lg" placeholder="Longitude" inputmode="decimal"><button id="add">Tambah spot</button></div><div class="row" id="res"></div></details>
 <small id="status" role="status"></small></header>
 <main>
+<section><h2>📍 Pilih lokasi atas peta</h2><div id="map" style="height:320px;border-radius:8px;position:relative;z-index:0"></div>
+<div class="row"><input id="pn" placeholder="Nama spot (pilihan)"><button id="use" disabled>Guna lokasi ni</button></div><small id="pc">Tekan atas peta untuk letak pin.</small></section>
 <section id="net" class="warn" hidden></section>
-<section id="now"></section><section id="tide"></section><section id="day"></section>
+<section id="now"></section><section id="tide"></section><section id="day"></section><section id="met"></section><section id="sg"></section>
 <section><div class="row"><button id="prev" aria-label="Previous month">‹</button><h2 id="mh" style="margin:6px"></h2><button id="next" aria-label="Next month">›</button></div>
 <div class="cal" id="cal"></div><small>Biru: air besar. Coklat: air mati. Hijau: sederhana. Tiada warna: tiada data air. Tarikh Hijri bertanda * ialah kiraan, bukan rasmi Malaysia.</small></section>
 <section id="best"></section><section id="wx"></section><section id="month"></section>
@@ -131,7 +134,7 @@ const d=demo?fake():await fetchSpot(S),hs=await loadHijri();if(me!=req)return;da
 const miss=[!d.sea&&'air/laut',!d.wx&&'cuaca'].filter(Boolean);$('status').textContent=(miss.length?`Tiada data: ${miss.join(', ')}. Cuba muat semula. `:'')+`${demo?'Data DEMO':!d.sea&&!d.wx?'Tiada sumber':'Sumber: Open-Meteo'}. Hijri: ${hs}. Dikemas kini ${new Date().toLocaleTimeString('ms-MY')}.`}
 function fill(s,n){const all=spots();$('st').innerHTML=[...new Set(all.map(x=>x.s))].map(x=>`<option>${x}</option>`).join('');if(s)$('st').value=s;$('sp').innerHTML=all.filter(x=>x.s==$('st').value).map(x=>`<option>${esc(x.n)}</option>`).join('');if(n)$('sp').value=n;
 $('cmp').innerHTML='<option value="">Pilih spot</option>'+all.map((x,i)=>`<option value="${i}">${esc(x.n)}</option>`).join('');$('favs').innerHTML=favs.map((f,i)=>`<button data-f="${i}">⭐ ${esc(f[1])}</button><button data-x="${i}" aria-label="Remove favourite">×</button>`).join('')}
-function add(n,a,o){const s=$('st').value;if(!n||isNaN(a)||isNaN(o)||a<0||a>8||o<99||o>120)return alert('Masukkan nama dan koordinat dalam Malaysia.');n=n.trim();custom.push({s,n,a,o,z:spots().find(x=>x.s==s).z});save('custom',custom);fill(s,n);go()}
+function add(n,a,o){const near=spots().filter(x=>D[x.s]).sort((p,q)=>Math.hypot(p.a-a,p.o-o)-Math.hypot(q.a-a,q.o-o))[0],s=near.s;if(!n||isNaN(a)||isNaN(o)||a<0||a>8||o<99||o>120)return alert('Masukkan nama dan koordinat dalam Malaysia.');n=n.trim();custom.push({s,n,a,o,z:near.z});save('custom',custom);fill(s,n);go()}
 $('st').onchange=()=>{fill($('st').value);go()};$('sp').onchange=$('ref').onclick=go;$('cmp').onchange=compare;
 $('fav').onclick=()=>{if(!favs.some(f=>f[0]==S.s&&f[1]==S.n))favs.push([S.s,S.n]);save('favs',favs);fill(S.s,S.n)};
 $('favs').onclick=e=>{const{f,x}=e.target.dataset;if(f!=null){fill(...favs[f]);go()}if(x!=null){favs.splice(x,1);save('favs',favs);fill(S.s,S.n)}};
@@ -143,4 +146,23 @@ const names={besar:'Besar dari %',mati:'Mati sampai %',range:'Berat: julat',moon
 $('cfg').innerHTML=Object.entries(names).map(([i,n])=>`<label>${n}<br><input type="number" step="any" min="0" data-c="${i}" value="${cfg[i]}" style="width:130px"></label>`).join('');
 $('cfg').onchange=e=>{cfg[e.target.dataset.c]=+e.target.value;save('cfg',cfg);days=analyse(data);render()};
 sel=TODAY();view=new Date(+sel.slice(0,4),sel.slice(5,7)-1,1);fill(...load('spot',['Pulau Pinang','Pulau Betong']));go();
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+let metC={},metK,sgK,pin,pt;
+async function met(){const el=$('met'),key=S.s+S.n;if(!metC[key]){metC[key]={};el.textContent='Memuatkan data MetMalaysia…';
+const near=spots().filter(x=>D[x.s]).sort((p,q)=>Math.hypot(p.a-S.a,p.o-S.o)-Math.hypot(q.a-S.a,q.o-S.o))[0];
+for(const n of [S.n,near.n,S.s]){try{const j=await get('https://api.data.gov.my/weather/forecast?contains='+encodeURIComponent(n.replace(/ \(.*/,''))+'@location__location_name');if(j.length){const id=j[0].location.location_id;metC[key].f=j.filter(x=>x.location.location_id==id);break}}catch{metC[key].fail=1;break}}
+try{metC[key].w=(await get('https://api.data.gov.my/weather/warning')).filter(w=>Date.parse(w.valid_to)>Date.now())}catch{}}
+const c=metC[S.s+S.n],f=c.f?.find(x=>x.date==sel);
+el.innerHTML='<h2>Sumber kedua: MetMalaysia</h2>'+(f?`<p><b>${esc(f.location.location_name)}, ${sel}</b><br>Pagi: ${esc(f.morning_forecast)}<br>Petang: ${esc(f.afternoon_forecast)}<br>Malam: ${esc(f.night_forecast)}<br>Suhu ${f.min_temp}–${f.max_temp} °C</p>`:`<p>${c.fail?'Tak dapat hubungi data.gov.my.':c.f?'Tiada ramalan MetMalaysia untuk tarikh ni (7 hari ja).':'Sedang dimuatkan atau tiada padanan lokasi.'}</p>`)+
+(c.w?(c.w.length?'<p class="warn"><b>Amaran aktif (seluruh Malaysia, baca kawasan yang terlibat):</b></p>'+c.w.map(w=>`<details><summary class="warn">${esc(w.warning_issue.title_bm)}</summary><p>${esc(w.text_bm||'')}</p></details>`).join(''):'<p>Tiada amaran aktif dalam data.</p>'):'<p>Status amaran tak diketahui.</p>')+'<small>Sumber: MetMalaysia melalui data.gov.my</small>'}
+function sgDraw(){const k=S.a+','+S.o+','+TODAY(),c=load('sgc',{})[k],key=load('sgkey','');
+$('sg').innerHTML='<h2>Sumber air ketiga: Stormglass (pilihan)</h2>'+(c?'<p>'+c.filter(e=>ymd(new Date(e.time))==sel).map(e=>`${e.type=='high'?'Pasang':'Surut'} ${new Date(e.time).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'})} (${e.height.toFixed(2)} m)`).join('<br>')+'</p><small>Banding masa ni dengan graf. Kalau beza jauh, semak jadual JUPEM.</small>':`<p><small>Daftar percuma kat stormglass.io, tampal API key kat sini. Key disimpan dalam fon ni ja.</small></p><div class="row"><input id="sk" type="password" placeholder="API key" value="${esc(key)}"><button id="sgo">Ambil data air</button></div><small id="sgm"></small>`)}
+$('sg').onclick=async e=>{if(e.target.id!='sgo')return;const key=$('sk').value.trim(),k=S.a+','+S.o+','+TODAY();if(!key)return;save('sgkey',key);$('sgm').textContent='Memuatkan…';
+try{const t=Math.floor(Date.parse(TODAY()+'T00:00:00+08:00')/1000),r=await fetch(`https://api.stormglass.io/v2/tide/extremes/point?lat=${S.a}&lng=${S.o}&start=${t}&end=${t+10*86400}`,{headers:{Authorization:key}});if(!r.ok)throw Error(r.status);save('sgc',{[k]:(await r.json()).data});sgDraw()}catch(x){$('sgm').textContent='Gagal ('+x.message+'). Semak key atau had harian.'}};
+const base=render;render=function(){base();met();sgDraw()};
+if(window.L){const map=L.map('map').setView([4.3,109],5);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+map.on('click',e=>{pt=e.latlng;pin?pin.setLatLng(pt):pin=L.circleMarker(pt,{radius:10,color:'#ff3b3b',fillOpacity:.8}).addTo(map);$('pc').textContent=pt.lat.toFixed(4)+', '+pt.lng.toFixed(4);$('use').disabled=false});
+$('use').onclick=()=>{add($('pn').value.trim()||`Pin ${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`,+pt.lat.toFixed(4),+pt.lng.toFixed(4));$('now').scrollIntoView()}}else $('map').textContent='Peta tak dapat dimuatkan.';
+if(data)render();
 </script></body></html>
