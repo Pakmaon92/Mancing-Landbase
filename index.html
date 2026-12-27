@@ -680,6 +680,15 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 button,select{min-height:44px;touch-action:manipulation}input,select{font-size:16px}
 @media(max-width:600px){header,main{padding:8px}section{padding:10px}header .row select{flex:1 1 45%}header .row button{flex:1}#favs button{flex:0 0 auto}
 .cal{gap:2px}.cal .d{padding:3px 0;font-size:10px;min-width:0}.cal small{text-align:center}.k b{font-size:16px}td,th{font-size:13px}#cfg label{flex:1 1 45%}#cfg input{width:100%!important}}
+</style><style>
+body{background:linear-gradient(#0b3d66,var(--bg) 320px) fixed var(--bg);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{padding-bottom:0}h1{font-size:20px}header>small:not(#status){display:none}#status{display:block;font-size:11px}
+section{border-radius:18px;border-color:#1f5580;box-shadow:0 6px 18px #0005;padding:14px}section[data-tab]:not(.on){display:none}
+button,select,input{border-radius:12px}.k{background:#0d3152;border:0!important;border-radius:12px;padding:10px}.g{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+summary{cursor:pointer;min-height:32px;font-weight:700}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:1000;display:flex;background:#06223af2;border-top:1px solid var(--l);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;font-size:11px;color:var(--m);padding:4px}nav b{display:block;font-size:22px}
+nav button.on{background:#12496f;color:#fff}
 </style></head><body>
 <div id="demo" hidden>MOD DEMO: semua data air dan cuaca ni rekaan. Jangan guna untuk trip betul.</div>
 <header><h1>🎣 Malaysia Fishing Intelligence</h1><small>Baca air. Kenal bulan. Kena masa.</small>
@@ -835,7 +844,7 @@ if(window.L){const map=L.map('map').setView([4.3,109],5);L.tileLayer('https://ti
 const drop=ll=>{pt=ll;pin?pin.setLatLng(pt):pin=L.circleMarker(pt,{radius:10,color:'#ff3b3b',fillOpacity:.8}).addTo(map);$('pc').textContent=pt.lat.toFixed(4)+', '+pt.lng.toFixed(4);$('use').disabled=false};map.on('click',e=>drop(e.latlng));
 $('gmgo').onclick=()=>{const m=$('gm').value.match(/(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/);if(!m)return $('pc').textContent='Koordinat tak dikenali. Contoh: 5.3080, 100.1900';const ll=L.latLng(+m[1],+m[2]);drop(ll);map.setView(ll,14)};
 L.control.layers({'Jalan':Object.values(map._layers)[0],'Satelit':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imej © Esri'})}).addTo(map);
-$('use').onclick=()=>{add($('pn').value.trim()||`Pin ${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`,+pt.lat.toFixed(4),+pt.lng.toFixed(4));$('now').scrollIntoView()}}else $('map').textContent='Peta tak dapat dimuatkan.';
+$('use').onclick=()=>{add($('pn').value.trim()||`Pin ${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`,+pt.lat.toFixed(4),+pt.lng.toFixed(4));$('status').textContent}}else $('map').textContent='Peta tak dapat dimuatkan.';
 function live(){const el=$('live'),now=Date.now(),T=TODAY(),all=Object.values(days).flatMap(d=>d.r).sort((a,b)=>a.t.localeCompare(b.t)),ms=h=>Date.parse(h.t+':00+08:00'),i=all.findIndex(h=>now>=ms(h)&&now<ms(h)+36e5),h=all[i],day=days[T];
 const jam=new Date(now).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}),head=`<h2>${demo?'[DEMO] ':''}⏱ Sekarang ${jam} · ${esc(S.n)}</h2>`;
 if(!h||h.sea_level_height_msl==null||h.ch==null)return el.innerHTML=head+'<p>Tiada data air sekarang. Tekan Muat semula.</p>';
@@ -858,4 +867,17 @@ if(a<0||a>8||o<99||o>120)return msg('Lokasi hg di luar Malaysia.');custom=custom
 if(window.L){const ll=L.latLng(a,o);$('gm').value=a.toFixed(4)+', '+o.toFixed(4);$('gmgo').click()}},
 e=>{$('gps').textContent='📍 Lokasi saya';msg(e.code==1?'Akses lokasi tak dibenarkan. Buka Settings fon untuk benarkan, atau pilih spot sendiri.':'Tak dapat kesan lokasi. Cuba lagi.')},{enableHighAccuracy:true,timeout:15000,maximumAge:300000})}
 $('gps').onclick=kesan;kesan();
+</script><nav aria-label="Menu"></nav>
+<script>
+const TABS=[['now','🎣','Sekarang'],['cal','📅','Kalendar'],['peta','📍','Lokasi'],['wx','⛅','Cuaca'],['more','☰','Lagi']];
+const sec=i=>$(i).closest('section'),main=document.querySelector('main'),nav=document.querySelector('nav');
+const lok=document.createElement('section');lok.append(document.querySelector('header details'),$('favs'),$('fav'));
+[['now',[$('net'),$('live'),$('now')]],['cal',[sec('cal'),$('day'),$('tide'),$('best'),...[...main.querySelectorAll('summary')].filter(x=>x.textContent.includes('Petua')).map(x=>x.closest('section'))]],
+['peta',[sec('map'),lok]],['wx',[$('wx'),$('met')]],['more',[$('month'),sec('cmp'),sec('cfg')]]].forEach(([t,a])=>a.forEach(e=>{e.dataset.tab=t;main.append(e)}));
+sec('cfg').append($('dm'));
+nav.innerHTML=TABS.map(([t,i,n])=>`<button data-t="${t}"><b>${i}</b>${n}</button>`).join('');
+function tab(t){main.querySelectorAll('[data-tab]').forEach(e=>e.classList.toggle('on',e.dataset.tab==t));nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));scrollTo(0,0);dispatchEvent(new Event('resize'))}
+nav.onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
+$('use').addEventListener('click',()=>tab('now'));
+tab('now');
 </script></body></html>
