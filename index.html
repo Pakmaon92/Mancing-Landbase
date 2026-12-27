@@ -684,12 +684,13 @@ button,select{min-height:44px;touch-action:manipulation}input,select{font-size:1
 <div id="demo" hidden>MOD DEMO: semua data air dan cuaca ni rekaan. Jangan guna untuk trip betul.</div>
 <header><h1>🎣 Malaysia Fishing Intelligence</h1><small>Baca air. Kenal bulan. Kena masa.</small>
 <div class="row"><select id="st" aria-label="State"></select><select id="sp" aria-label="Fishing location"></select>
-<button id="fav">⭐ Simpan spot</button><button id="ref">Muat semula</button><button id="dm">Mod demo</button></div>
+<button id="gps">📍 Lokasi saya</button><button id="fav">⭐ Simpan spot</button><button id="ref">Muat semula</button><button id="dm">Mod demo</button></div>
 <div class="row" id="favs"></div>
 <details><summary>Tambah atau cari lokasi</summary><div class="row"><input id="q" placeholder="Nama tempat"><button id="find">Cari</button></div>
 <div class="row"><input id="nm" placeholder="Nama"><input id="la" placeholder="Latitude" inputmode="decimal"><input id="lg" placeholder="Longitude" inputmode="decimal"><button id="add">Tambah spot</button></div><div class="row" id="res"></div></details>
 <small id="status" role="status"></small></header>
 <main>
+<section id="live" style="border:2px solid var(--q)"></section>
 <section><h2>📍 Pilih lokasi atas peta</h2><div id="map" style="height:320px;border-radius:8px;position:relative;z-index:0"></div>
 <div class="row"><input id="pn" placeholder="Nama spot (pilihan)"><button id="use" disabled>Guna lokasi ni</button></div><small id="pc">Tekan atas peta untuk letak pin.</small>
 <div class="row"><a href="https://maps.google.com/" target="_blank" rel="noopener" style="color:var(--q)">Buka Google Maps</a></div>
@@ -749,8 +750,8 @@ const[sea,wx]=await Promise.allSettled([get(API.sea+c+'&hourly=sea_level_height_
 return{sea:s.n.includes('inland')?null:sea.value,wx:wx.value,err:[sea,wx].filter(x=>x.reason).map(x=>x.reason.message||String(x.reason)),test:API.wx+c+'&current=temperature_2m'}}
 function analyse(d){const o={},add=(src,keys)=>src?.hourly.time.forEach((t,i)=>{const x=(o[t.slice(0,10)]??={h:{}}).h[t.slice(11,13)]??={t};keys.forEach(k=>x[k]=src.hourly[k]?.[i])});
 add(d.sea,['sea_level_height_msl','wave_height','wave_direction']);add(d.wx,Object.keys(d.wx?.hourly||{}).slice(1));
-const all=Object.values(o).flatMap(x=>Object.values(x.h));
-for(const x of Object.values(o)){x.r=Object.values(x.h);const L=x.r.map(h=>h.sea_level_height_msl);if(L.length==24&&L.every(v=>v!=null))x.range=Math.max(...L)-Math.min(...L)}
+const all=Object.values(o).flatMap(x=>Object.values(x.h)).sort((a,b)=>a.t.localeCompare(b.t));
+for(const x of Object.values(o)){x.r=Object.values(x.h).sort((a,b)=>a.t.localeCompare(b.t));const L=x.r.map(h=>h.sea_level_height_msl);if(L.length==24&&L.every(v=>v!=null))x.range=Math.max(...L)-Math.min(...L)}
 all.forEach((h,i)=>{const p=all[i-1]?.sea_level_height_msl,c=h.sea_level_height_msl,n=all[i+1]?.sea_level_height_msl;if([p,c,n].every(v=>v!=null)){if(c>p&&c>=n)h.ex='High';if(c<p&&c<=n)h.ex='Low'}h.ch=c!=null&&n!=null?n-c:null});
 const rs=Object.values(o).map(x=>x.range).filter(v=>v!=null),mn=Math.min(...rs),mx=Math.max(...rs),avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null,cl=v=>Math.max(0,Math.min(1,v));
 for(const[k,x]of Object.entries(o)){x.moon=phase(+noon(k));const day=x.r.filter(h=>+h.t.slice(11,13)>=5),col=n=>day.map(h=>h[n]).filter(v=>v!=null);
@@ -835,5 +836,26 @@ const drop=ll=>{pt=ll;pin?pin.setLatLng(pt):pin=L.circleMarker(pt,{radius:10,col
 $('gmgo').onclick=()=>{const m=$('gm').value.match(/(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/);if(!m)return $('pc').textContent='Koordinat tak dikenali. Contoh: 5.3080, 100.1900';const ll=L.latLng(+m[1],+m[2]);drop(ll);map.setView(ll,14)};
 L.control.layers({'Jalan':Object.values(map._layers)[0],'Satelit':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imej © Esri'})}).addTo(map);
 $('use').onclick=()=>{add($('pn').value.trim()||`Pin ${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`,+pt.lat.toFixed(4),+pt.lng.toFixed(4));$('now').scrollIntoView()}}else $('map').textContent='Peta tak dapat dimuatkan.';
+function live(){const el=$('live'),now=Date.now(),T=TODAY(),all=Object.values(days).flatMap(d=>d.r).sort((a,b)=>a.t.localeCompare(b.t)),ms=h=>Date.parse(h.t+':00+08:00'),i=all.findIndex(h=>now>=ms(h)&&now<ms(h)+36e5),h=all[i],day=days[T];
+const jam=new Date(now).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}),head=`<h2>${demo?'[DEMO] ':''}⏱ Sekarang ${jam} · ${esc(S.n)}</h2>`;
+if(!h||h.sea_level_height_msl==null||h.ch==null)return el.innerHTML=head+'<p>Tiada data air sekarang. Tekan Muat semula.</p>';
+const mx=Math.max(...day.r.map(x=>Math.abs(x.ch??0)))||1;
+const rate=x=>{if(x.sea_level_height_msl==null||x.wind_speed_10m==null||x.wave_height==null)return['Tak pasti (data tak cukup)','#35546e'];if(x.weather_code>=95||x.wind_speed_10m>cfg.maxWind||x.wave_height>cfg.maxWave)return['Jangan pi (bahaya)','#8b2530'];const m=Math.abs(x.ch??0)/mx;return m<.25?['Air diam, kurang elok','#6b4312']:m>=.5&&!(x.precipitation_probability>60)?['Elok mancing','#0b7a4b']:['Boleh la, sederhana','#0e6f68']};
+const lvl=h.sea_level_height_msl+h.ch*(now-ms(h))/36e5,nx=all.slice(i+1).find(x=>x.ex),pv=all.slice(0,i+1).reverse().find(x=>x.ex);
+let pct=null;if(nx&&pv){const lo=Math.min(nx.sea_level_height_msl,pv.sea_level_height_msl),hi=Math.max(nx.sea_level_height_msl,pv.sea_level_height_msl);pct=Math.round(Math.max(0,Math.min(1,(lvl-lo)/(hi-lo||1)))*100)}
+const [t,c]=rate(h),min=nx?Math.max(0,Math.round((ms(nx)-now)/6e4)):0,good=day.r.filter(x=>ms(x)>now&&rate(x)[0]=='Elok mancing').map(x=>hm(x.t));
+el.innerHTML=head+`<p style="background:${c};border-radius:8px;padding:14px;font-size:20px;font-weight:700;margin:0 0 8px">${t}</p><p style="font-size:17px;margin:4px 0"><b>${h.ch>0?'⬆ Air tengah pasang':'⬇ Air tengah surut'}</b> · ${lvl.toFixed(2)} m</p>`+
+(pct==null?'':`<div style="background:#061f36;border-radius:6px;height:18px" role="img" aria-label="Air ${pct} peratus dari surut ke pasang"><div style="width:${pct}%;height:100%;background:var(--hi);border-radius:6px"></div></div><small>Surut ← ${pct}% → Pasang penuh</small>`)+
+(nx?`<p>${nx.ex=='High'?'Pasang penuh':'Surut habis'} lebih kurang pukul <b>${hm(nx.t)}</b> (${Math.floor(min/60)}j ${min%60}m lagi)</p>`:'')+
+`<div style="display:flex;gap:1px">${day.r.map(x=>`<i style="flex:1;height:22px;background:${rate(x)[1]};${x===h?'outline:2px solid #fff':''}" title="${hm(x.t)}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between"><small>12 mlm</small><small>6 pg</small><small>12 tgh</small><small>6 ptg</small><small>12 mlm</small></div><p>Masa elok lagi hari ni: ${good.join(', ')||'takdak dah'}</p><small>Anggaran dari model, bukan sensor air. Hijau elok, teal sederhana, coklat air diam, merah bahaya.</small>`}
+const base2=render;render=function(){base2();live()};
+let got=Date.now();async function segar(){if(!data)return;if(Date.now()-got>36e5){got=Date.now();const d=demo?fake():await fetchSpot(S);if(d.sea||d.wx){data=d;days=analyse(d);render()}}live()}
+setInterval(segar,6e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)segar()});
 if(data)render();
+function kesan(){const msg=t=>$('status').textContent=t;if(!navigator.geolocation)return msg('Fon ni tak sokong kesan lokasi.');$('gps').textContent='Mencari…';
+navigator.geolocation.getCurrentPosition(p=>{$('gps').textContent='📍 Lokasi saya';const a=+p.coords.latitude.toFixed(4),o=+p.coords.longitude.toFixed(4);
+if(a<0||a>8||o<99||o>120)return msg('Lokasi hg di luar Malaysia.');custom=custom.filter(c=>c.n!='Lokasi saya');add('Lokasi saya',a,o);
+if(window.L){const ll=L.latLng(a,o);$('gm').value=a.toFixed(4)+', '+o.toFixed(4);$('gmgo').click()}},
+e=>{$('gps').textContent='📍 Lokasi saya';msg(e.code==1?'Akses lokasi tak dibenarkan. Buka Settings fon untuk benarkan, atau pilih spot sendiri.':'Tak dapat kesan lokasi. Cuba lagi.')},{enableHighAccuracy:true,timeout:15000,maximumAge:300000})}
+$('gps').onclick=kesan;kesan();
 </script></body></html>
